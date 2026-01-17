@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ location.name }} - Weather Trends</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <a href="{{ url_for('index') }}" class="back-link">&larr; Back to Dashboard</a>
+            <h1>{{ location.name }}</h1>
+            <p class="subtitle">{{ "%.4f"|format(location.latitude) }}, {{ "%.4f"|format(location.longitude) }}</p>
+        </header>
+
+        {% if error %}
+        <div class="alert alert-error">{{ error }}</div>
+        {% endif %}
+
+        <section class="filter-section">
+            <form action="{{ url_for('location', location_id=location.id) }}" method="GET" class="filter-form">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="start_date">Start Date</label>
+                        <input type="date" id="start_date" name="start_date" value="{{ start_date or '' }}">
+                    </div>
+                    <div class="form-group">
+                        <label for="end_date">End Date</label>
+                        <input type="date" id="end_date" name="end_date" value="{{ end_date or '' }}">
+                    </div>
+                    <div class="form-group form-submit">
+                        <button type="submit" class="btn btn-secondary">Filter</button>
+                        <a href="{{ url_for('location', location_id=location.id) }}" class="btn btn-outline">Reset</a>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        {% if stats %}
+        <section class="stats-section">
+            <h2>Summary Statistics</h2>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <h4>Date Range</h4>
+                    <p class="stat-value">{{ stats.date_range.days }} days</p>
+                    <p class="stat-detail">{{ stats.date_range.start }} to {{ stats.date_range.end }}</p>
+                </div>
+
+                {% if stats.temperature %}
+                <div class="stat-card">
+                    <h4>Temperature</h4>
+                    <p class="stat-value">{{ stats.temperature.mean }}&deg;F avg</p>
+                    <p class="stat-detail">
+                        Min: {{ stats.temperature.min }}&deg;F ({{ stats.temperature.coldest_day }})<br>
+                        Max: {{ stats.temperature.max }}&deg;F ({{ stats.temperature.hottest_day }})
+                    </p>
+                </div>
+                {% endif %}
+
+                {% if stats.precipitation %}
+                <div class="stat-card">
+                    <h4>Precipitation</h4>
+                    <p class="stat-value">{{ stats.precipitation.total }} mm total</p>
+                    <p class="stat-detail">
+                        {{ stats.precipitation.rainy_days }} rainy days<br>
+                        Max: {{ stats.precipitation.max_daily }} mm ({{ stats.precipitation.wettest_day }})
+                    </p>
+                </div>
+                {% endif %}
+            </div>
+        </section>
+        {% endif %}
+
+        {% if charts %}
+        <section class="charts-section">
+            <h2>Visualizations</h2>
+
+            {% if charts.temperature_trend %}
+            <div class="chart-container">
+                <h3>Temperature Trend</h3>
+                <img src="{{ charts.temperature_trend }}" alt="Temperature Trend" class="chart-img">
+            </div>
+            {% endif %}
+
+            {% if charts.monthly_boxplot %}
+            <div class="chart-container">
+                <h3>Monthly Temperature Distribution</h3>
+                <img src="{{ charts.monthly_boxplot }}" alt="Monthly Temperature Boxplot" class="chart-img">
+            </div>
+            {% endif %}
+
+            {% if charts.yearly_comparison %}
+            <div class="chart-container">
+                <h3>Year-over-Year Temperature Comparison</h3>
+                <img src="{{ charts.yearly_comparison }}" alt="Yearly Temperature Comparison" class="chart-img">
+            </div>
+            {% endif %}
+
+            {% if charts.precipitation %}
+            <div class="chart-container">
+                <h3>Precipitation</h3>
+                <img src="{{ charts.precipitation }}" alt="Precipitation Chart" class="chart-img">
+            </div>
+            {% endif %}
+
+            {% if charts.precipitation_heatmap %}
+            <div class="chart-container">
+                <h3>Precipitation Heatmap by Month/Year</h3>
+                <img src="{{ charts.precipitation_heatmap }}" alt="Precipitation Heatmap" class="chart-img">
+            </div>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        <section class="actions-section">
+            <h2>Actions</h2>
+            <div class="actions-row">
+                <a href="{{ url_for('export', location_id=location.id) }}" class="btn btn-primary">Export to CSV</a>
+                <a href="{{ url_for('api_data', location_id=location.id) }}" class="btn btn-secondary" target="_blank">View JSON API</a>
+            </div>
+        </section>
+
+        <footer>
+            <p>Data from <a href="https://open-meteo.com/" target="_blank">Open-Meteo</a></p>
+        </footer>
+    </div>
+</body>
+</html>

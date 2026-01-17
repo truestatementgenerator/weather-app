@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather Data Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Weather Data Dashboard</h1>
+            <p class="subtitle">Historical weather analysis powered by Open-Meteo</p>
+        </header>
+
+        {% if error %}
+        <div class="alert alert-error">{{ error }}</div>
+        {% endif %}
+
+        <section class="fetch-section">
+            <h2>Fetch Historical Data</h2>
+            <form action="{{ url_for('fetch') }}" method="POST" class="fetch-form" id="fetch-form">
+                <!-- Hidden fields for search selection -->
+                <input type="hidden" id="search_lat" name="search_lat" value="">
+                <input type="hidden" id="search_lon" name="search_lon" value="">
+                <input type="hidden" id="search_name" name="search_name" value="">
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="city_index">Major US City</label>
+                        <select id="city_index" name="city_index" onchange="clearSearch()">
+                            <option value="">-- Select a city --</option>
+                            {% if us_cities %}
+                            {% for city in us_cities %}
+                            <option value="{{ loop.index0 }}">{{ city[0] }}, {{ city[1] }}</option>
+                            {% endfor %}
+                            {% endif %}
+                        </select>
+                    </div>
+                    <div class="form-group search-group">
+                        <label for="location">Or Search Any Location</label>
+                        <input type="text" id="location" name="location"
+                               placeholder="Type to search..."
+                               autocomplete="off"
+                               oninput="handleSearch(this.value)">
+                        <div id="suggestions" class="suggestions-dropdown"></div>
+                        <div id="selected-location" class="selected-location"></div>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="start_date">Start Date</label>
+                        <input type="date" id="start_date" name="start_date"
+                               value="{{ default_start or '' }}" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="end_date">End Date</label>
+                        <input type="date" id="end_date" name="end_date"
+                               value="{{ default_end or '' }}" required>
+                    </div>
+                    <div class="form-group form-submit">
+                        <button type="submit" class="btn btn-primary">Fetch Data</button>
+                    </div>
+                </div>
+            </form>
+            <script>
+                let searchTimeout = null;
+
+                function handleSearch(query) {
+                    // Clear dropdown selection when typing
+                    document.getElementById('city_index').value = '';
+                    clearSearchSelection();
+
+                    // Debounce search
+                    clearTimeout(searchTimeout);
+                    if (query.length < 2) {
+                        document.getElementById('suggestions').innerHTML = '';
+                        return;
+                    }
+
+                    searchTimeout = setTimeout(() => {
+                        fetch('/api/search?q=' + encodeURIComponent(query))
+                            .then(response => response.json())
+                            .then(data => {
+                                showSuggestions(data.results);
+                            })
+                            .catch(err => console.error('Search error:', err));
+                    }, 300);
+                }
+
+                function showSuggestions(results) {
+                    const container = document.getElementById('suggestions');
+                    if (!results || results.length === 0) {
+                        container.innerHTML = '<div class="suggestion-item no-results">No locations found</div>';
+                        return;
+                    }
+
+                    container.innerHTML = results.map(r =>
+                        `<div class="suggestion-item" onclick="selectLocation('${r.display.replace(/'/g, "\\'")}', ${r.latitude}, ${r.longitude})">
+                            <span class="suggestion-name">${r.display}</span>
+                            ${r.population ? `<span class="suggestion-pop">pop. ${r.population.toLocaleString()}</span>` : ''}
+                        </div>`
+                    ).join('');
+                }
+
+                function selectLocation(name, lat, lon) {
+                    // Set hidden fields
+                    document.getElementById('search_lat').value = lat;
+                    document.getElementById('search_lon').value = lon;
+                    document.getElementById('search_name').value = name;
+
+                    // Clear search input and suggestions
+                    document.getElementById('location').value = '';
+                    document.getElementById('suggestions').innerHTML = '';
+
+                    // Show selected location
+                    document.getElementById('selected-location').innerHTML =
+                        `<span class="selected-badge">${name} <button type="button" onclick="clearSearchSelection()">&times;</button></span>`;
+
+                    // Clear dropdown
+                    document.getElementById('city_index').value = '';
+                }
+
+                function clearSearchSelection() {
+                    document.getElementById('search_lat').value = '';
+                    document.getElementById('search_lon').value = '';
+                    document.getElementById('search_name').value = '';
+                    document.getElementById('selected-location').innerHTML = '';
+                }
+
+                function clearSearch() {
+                    // When dropdown is selected, clear search fields
+                    clearSearchSelection();
+                    document.getElementById('location').value = '';
+                    document.getElementById('suggestions').innerHTML = '';
+                }
+
+                // Close suggestions when clicking outside
+                document.addEventListener('click', function(e) {
+                    if (!e.target.closest('.search-group')) {
+                        document.getElementById('suggestions').innerHTML = '';
+                    }
+                });
+            </script>
+        </section>
+
+        <section class="locations-section">
+            <h2>Cached Locations</h2>
+            {% if locations %}
+            <div class="locations-grid">
+                {% for loc in locations %}
+                <div class="location-card">
+                    <div class="location-header">
+                        <h3>{{ loc.name }}</h3>
+                        <span class="coords">{{ "%.2f"|format(loc.latitude) }}, {{ "%.2f"|format(loc.longitude) }}</span>
+                    </div>
+                    <div class="location-stats">
+                        {% if loc.record_count %}
+                        <p><strong>{{ loc.record_count }}</strong> days of data</p>
+                        <p>{{ loc.data_start }} to {{ loc.data_end }}</p>
+                        {% else %}
+                        <p>No data yet</p>
+                        {% endif %}
+                    </div>
+                    <div class="location-actions">
+                        <a href="{{ url_for('location', location_id=loc.id) }}" class="btn btn-secondary">View Trends</a>
+                        <a href="{{ url_for('export', location_id=loc.id) }}" class="btn btn-outline">Export CSV</a>
+                        <form action="{{ url_for('delete', location_id=loc.id) }}" method="POST" class="delete-form">
+                            <button type="submit" class="btn btn-danger" onclick="return confirm('Delete this location and all its data?')">Delete</button>
+                        </form>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="empty-state">No locations cached yet. Fetch some historical data to get started!</p>
+            {% endif %}
+        </section>
+
+        <footer>
+            <p>Data from <a href="https://open-meteo.com/" target="_blank">Open-Meteo</a> |
+               Historical data available from 1940 to present</p>
+        </footer>
+    </div>
+</body>
+</html>
